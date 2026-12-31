@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Historical Map Archive — Interactive Comparisons</title>
+  <style>
+    :root {
+      --bg: #0b1016;
+      --surface: #131b24;
+      --surface-hover: #1a2531;
+      --border: #253342;
+      --border-strong: #34485c;
+      --text: #eef3f8;
+      --text-muted: #93a4b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --radius: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+
+    /* Header */
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--accent);
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 30px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-size: 14px;
+      max-width: 620px;
+    }
+
+    /* Map Selector Tabs */
+    .selector {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .map-tab {
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .map-tab:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .map-tab.active {
+      background: var(--accent-soft);
+      color: #e0f5ff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .tab-years {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      opacity: 0.85;
+    }
+
+    /* Framed Viewer Window */
+    .viewer-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+
+    .viewer-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: rgba(11, 16, 22, 0.55);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .viewer-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .viewer-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .viewer-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+      padding: 2px 9px;
+      white-space: nowrap;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      background: var(--surface-hover);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-family: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover {
+      background: #243242;
+      border-color: var(--accent);
+    }
+
+    .iframe-wrap {
+      position: relative;
+      width: 100%;
+      height: clamp(420px, 68vh, 720px);
+      background: #0a0f14;
+    }
+    .iframe-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+
+    .placeholder-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px;
+      background:
+        radial-gradient(circle at center, rgba(56, 189, 248, 0.08), transparent 60%),
+        linear-gradient(45deg, #0e141b 25%, transparent 25%),
+        linear-gradient(-45deg, #0e141b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #0e141b 75%),
+        linear-gradient(-45deg, transparent 75%, #0e141b 75%);
+      background-size: 100% 100%, 28px 28px, 28px 28px, 28px 28px, 28px 28px;
+      background-position: 0 0, 0 0, 0 14px, 14px -14px, -14px 0;
+    }
+    .placeholder-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 14px;
+    }
+    .placeholder-overlay h3 {
+      margin: 0 0 6px;
+      font-size: 17px;
+    }
+    .placeholder-overlay p {
+      margin: 0;
+      max-width: 480px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+    .placeholder-code {
+      margin-top: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: #0a0f14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: var(--accent);
+    }
+
+    /* Info Grid below Viewer */
+    .info-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 14px;
+      margin-top: 16px;
+    }
+    @media (max-width: 780px) {
+      .info-grid { grid-template-columns: 1fr; }
+    }
+
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .info-card h2 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .info-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text);
+    }
+    .tips-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tips-list strong { color: var(--text); }
+
+    footer {
+      margin-top: 24px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div>
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="eyebrow">CartoCompare</span>
+        </div>
+        <h1>Travel Through Time</h1>
+        <p class="subtitle">
+          Porównywarka historycznych map i zdjęć lotniczych. Wybierz jedną z lokalizacji, by zobaczyć, jak zmieniła się na przestrzeni lat.
+        </p>
+      </div>
+    </header>
+
+    <!-- Location Selector Tabs -->
+    <nav class="selector" id="mapSelector" aria-label="Select a map comparison"></nav>
+
+    <!-- Framed Interactive Viewer -->
+    <section class="viewer-card">
+      <div class="viewer-toolbar">
+        <div class="viewer-title-wrap">
+          <h2 class="viewer-title" id="viewerTitle">Select a Map</h2>
+          <span class="viewer-badge" id="viewerYears">—</span>
+        </div>
+        <div class="toolbar-actions">
+          <a class="btn" id="openNewTabBtn" href="#" target="_blank" rel="noopener" style="display:none;">↗ Open Full View</a>
+          <button class="btn" id="fullscreenBtn" title="Toggle fullscreen">⛶ Fullscreen</button>
+        </div>
+      </div>
+
+      <div class="iframe-wrap" id="iframeWrap">
+        <iframe id="viewerFrame" title="Interactive Map Comparison" allow="fullscreen" style="display:none;"></iframe>
+
+        <div class="placeholder-overlay" id="placeholderOverlay">
+          <div class="placeholder-icon">🗺️</div>
+          <h3>Ready for Your Exported Viewer</h3>
+          <p>
+            Export a view-only file from CartoCompare using <strong>🌐 Export Viewer HTML</strong>, host it on GitHub Pages or Netlify (or upload it anywhere with a direct URL), and paste its link into the <code>MAPS</code> list inside this template.
+          </p>
+          <div class="placeholder-code">url: "https://your-site.netlify.app/my-map-viewer.html"</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Description & Viewing Guide -->
+    <div class="info-grid">
+      <div class="info-card">
+        <h2>O tym wpisie</h2>
+        <p id="viewerDescription">Wybierz dowolną lokalizację powyżej, aby przeczytać jej historyczne notatki i odkryć interaktywną oś czasu.</p>
+      </div>
+      <div class="info-card">
+        <h2>Jak używać</h2>
+        <ul class="tips-list">
+          <li><strong>History Slider:</strong> Przesuwaj się po dolnym pasku, aby oglądać widoki z poszczególnych lat.</li>
+          <li><strong>Play / Pause:</strong> Automatycznie animuj wszystkie historyczne warstwy.</li>
+          <li><strong>Swipe Mode:</strong> Przełącz na tryb porównania w lewym górnym rogu, aby bezpośrednio porównać najstarszą i najnowszą mapę.</li>
+          <li><strong>Poruszanie mapą:</strong> Przeciągaj, aby przesuwać widok i używaj kółka myszy, aby przybliżać szczegóły.</li>
+        </ul>
+      </div>
+    </div>
+
+    <footer>
+      <span>Powered by CartoCompare • View-Only Archive</span>
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * ============================================================
+     * EDIT THIS LIST TO ADD YOUR EXPORTED MAP COMPARISONS
+     * ============================================================
+     * For each map:
+     *  - id:          unique short name
+     *  - title:       displayed on the tab & viewer toolbar
+     *  - years:       e.g. "1895 – 2026"
+     *  - url:         URL to the exported CartoCompare viewer HTML
+     *  - description: short historical context shown below the map
+     */
+    const MAPS = [
+      {
+        id: 'wierzchuca',
+        title: 'Wierzchuca Nagórna',
+        years: '1883 – 2026',
+        url: 'maps/wierzchuca.html', // <-- Paste your exported viewer URL here
+        description: 'Mapa półwiorstowa z 1883 roku przerysowana do mapy sztabowej sprzed drugiej wojny światowej (Mapster). Zdjęcia lotnicze z lat 1957, 1973, 1998 (GUGiK). Zdjęcie lotnicze z roku 2026 (Google Maps).'
+      },
+      {
+        id: 'placeholder',
+        title: 'W przygotowaniu...',
+        years: '? – 2026',
+        url: '', // <-- Paste your exported viewer URL here
+        description: 'Wkrótce.'
+      }
+    ];
+
+    const selectorEl = document.getElementById('mapSelector');
+    const titleEl = document.getElementById('viewerTitle');
+    const yearsEl = document.getElementById('viewerYears');
+    const descEl = document.getElementById('viewerDescription');
+    const frameEl = document.getElementById('viewerFrame');
+    const placeholderEl = document.getElementById('placeholderOverlay');
+    const openNewTabBtn = document.getElementById('openNewTabBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const iframeWrap = document.getElementById('iframeWrap');
+
+    let activeId = MAPS[0]?.id || null;
+
+    function selectMap(id) {
+      const item = MAPS.find((m) => m.id === id);
+      if (!item) return;
+      activeId = id;
+
+      document.querySelectorAll('.map-tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.id === id);
+      });
+
+      titleEl.textContent = item.title;
+      yearsEl.textContent = item.years || 'Interactive';
+      descEl.textContent = item.description || '';
+
+      if (item.url && item.url.trim()) {
+        frameEl.src = item.url.trim();
+        frameEl.style.display = 'block';
+        placeholderEl.style.display = 'none';
+        openNewTabBtn.href = item.url.trim();
+        openNewTabBtn.style.display = 'inline-flex';
+      } else {
+        frameEl.removeAttribute('src');
+        frameEl.style.display = 'none';
+        placeholderEl.style.display = 'flex';
+        openNewTabBtn.style.display = 'none';
+      }
+    }
+
+    function renderTabs() {
+      selectorEl.innerHTML = '';
+      MAPS.forEach((m) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'map-tab' + (m.id === activeId ? ' active' : '');
+        btn.dataset.id = m.id;
+        btn.innerHTML = `<span>${m.title}</span><span class="tab-years">${m.years || ''}</span>`;
+        btn.addEventListener('click', () => selectMap(m.id));
+        selectorEl.appendChild(btn);
+      });
+    }
+
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        iframeWrap.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    renderTabs();
+    if (activeId) selectMap(activeId);
+  </script>
+</body>
+</html>
