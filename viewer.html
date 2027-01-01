@@ -13,7 +13,9 @@
       --muted: #b6a48f;
       --accent: #c88d4a;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --timeline-thumb-size: 14px;
+      --timeline-track-height: 4px;
+      --timeline-thumb-width: 14px;
+      --timeline-thumb-height: 14px;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -82,41 +84,48 @@
       background: transparent;
     }
     input[type="range"]::-webkit-slider-runnable-track {
-      height: 4px;
+      height: var(--timeline-track-height);
       border-radius: 999px;
       background: #3a2f24;
     }
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 14px;
-      height: 14px;
-      margin-top: -5px;
-      border-radius: 50%;
+      width: var(--timeline-thumb-width);
+      height: var(--timeline-thumb-height);
+      margin-top: calc((var(--timeline-track-height) - var(--timeline-thumb-height)) / 2);
+      border-radius: 999px;
       border: 1px solid #e7c192;
       background: #d29a59;
       box-shadow: 0 0 0 2px rgba(29, 24, 19, 0.9);
     }
     input[type="range"]::-moz-range-track {
-      height: 4px;
+      height: var(--timeline-track-height);
       border: 0;
       border-radius: 999px;
       background: #3a2f24;
     }
     input[type="range"]::-moz-range-thumb {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
+      width: var(--timeline-thumb-width);
+      height: var(--timeline-thumb-height);
+      border-radius: 999px;
       border: 1px solid #e7c192;
       background: #d29a59;
       box-shadow: 0 0 0 2px rgba(29, 24, 19, 0.9);
     }
     .stops {
       position: relative;
-      width: calc(100% - var(--timeline-thumb-size));
-      margin-left: calc(var(--timeline-thumb-size) / 2);
+      width: calc(100% - var(--timeline-thumb-width));
+      margin-left: calc(var(--timeline-thumb-width) / 2);
       height: 18px;
       margin-top: 2px;
+    }
+    @media (max-width: 780px) {
+      :root {
+        --timeline-track-height: 5px;
+        --timeline-thumb-width: 24px;
+        --timeline-thumb-height: 14px;
+      }
     }
     .stop {
       position: absolute; top: 0; transform: translateX(-50%);
