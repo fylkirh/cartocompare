@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CartoCompare — Interactive Map History</title>
+  <style>
+    :root {
+      --bg: #0e1318;
+      --panel: rgba(22, 29, 36, 0.92);
+      --border: #374756;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 13px;
+    }
+    .viewport {
+      position: relative; width: 100%; height: 100%; overflow: hidden;
+      background:
+        linear-gradient(45deg, #131920 25%, transparent 25%),
+        linear-gradient(-45deg, #131920 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #131920 75%),
+        linear-gradient(-45deg, transparent 75%, #131920 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+      background-color: #0e1318;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+    canvas:active { cursor: grabbing; }
+    .top-bar {
+      position: absolute; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 20; gap: 8px;
+    }
+    .pill {
+      pointer-events: auto; background: var(--panel); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 10px; display: inline-flex; align-items: center; gap: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+    button {
+      background: #1f2933; color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+    }
+    button.active { background: rgba(56,189,248,0.2); border-color: var(--accent); color: #dff4ff; font-weight: 600; }
+    .val { font-family: var(--mono); font-size: 11px; color: var(--accent); min-width: 36px; text-align: right; }
+    .swipe-divider {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent);
+      box-shadow: 0 0 12px rgba(56,189,248,0.7); z-index: 15; cursor: ew-resize; display: none;
+    }
+    .swipe-handle {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      width: 32px; height: 32px; border-radius: 50%; background: #161d24;
+      border: 2px solid var(--accent); color: var(--accent);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; user-select: none;
+    }
+    .timeline {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 25; display: flex; align-items: center; gap: 10px;
+      width: min(560px, calc(100% - 24px));
+      background: var(--panel); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 8px 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    }
+    .track-wrap { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0; }
+    .stops { position: relative; width: 100%; height: 18px; margin-top: 2px; }
+    .stop {
+      position: absolute; top: 0; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center;
+      font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+      cursor: pointer; white-space: nowrap;
+    }
+    .stop::before { content: ""; width: 2px; height: 5px; background: var(--accent); border-radius: 1px; margin-bottom: 2px; opacity: 0.75; }
+    .stop.active { color: var(--accent); font-weight: 700; }
+    .load-status {
+      position: absolute;
+      left: 50%;
+      top: 64px;
+      transform: translateX(-50%);
+      z-index: 30;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport" id="viewport">
+    <div class="top-bar">
+      <div class="pill">
+        <button id="fadeBtn" class="active">Przenikanie</button>
+        <button id="swipeBtn">Kurtyna</button>
+      </div>
+      <div class="pill">
+        <span class="val" id="zoomVal">100%</span>
+        <button id="resetBtn" title="Reset view">⌖</button>
+      </div>
+    </div>
+    <div class="load-status" id="loadStatus">Loading 0/0…</div>
+    <canvas id="canvas"></canvas>
+    <div class="swipe-divider" id="swipeDivider"><div class="swipe-handle">⇔</div></div>
+    <div class="timeline">
+      <button id="playBtn" title="Play / Pause">▶</button>
+      <div class="track-wrap">
+        <input type="range" id="slider" min="0" max="100" step="0.5" value="0" aria-label="History timeline" />
+        <div class="stops" id="stops"></div>
+      </div>
+      <span class="val" id="pctVal">0%</span>
+    </div>
+  </div>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const PROJECT_URL = urlParams.get('project') || './project.json';
+    const PROJECT_SCRIPT_URL = urlParams.get('projectScript') || './project.js';
+    const PROJECT_GLOBAL = urlParams.get('projectGlobal') || 'CARTOCOMPARE_PROJECT';
+    const LAYERS_URL_BASE = urlParams.get('layers') || new URL('./layers/', new URL(PROJECT_URL, window.location.href)).href;
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const viewport = document.getElementById('viewport');
+    const slider = document.getElementById('slider');
+    const stopsEl = document.getElementById('stops');
+    const pctVal = document.getElementById('pctVal');
+    const zoomVal = document.getElementById('zoomVal');
+    const fadeBtn = document.getElementById('fadeBtn');
+    const swipeBtn = document.getElementById('swipeBtn');
+    const playBtn = document.getElementById('playBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const swipeDivider = document.getElementById('swipeDivider');
+    const loadStatusEl = document.getElementById('loadStatus');
+
+    const state = {
+      layers: [],
+      mode: 'fade',
+      opacity: 0,
+      swipePos: 0.5,
+      blendMode: 'source-over',
+      view: { x: 0, y: 0, zoom: 1 },
+      playing: false,
+      loadedCount: 0,
+      failedCount: 0,
+    };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const normalizeMode = (mode) => (mode === 'swipe' ? 'swipe' : 'fade');
+
+    function findLoadedAtOrAfter(start) {
+      for (let i = Math.max(0, start); i < state.layers.length; i++) {
+        if (state.layers[i]?.img) return i;
+      }
+      return -1;
+    }
+
+    function findLoadedAtOrBefore(start) {
+      for (let i = Math.min(start, state.layers.length - 1); i >= 0; i--) {
+        if (state.layers[i]?.img) return i;
+      }
+      return -1;
+    }
+
+    function getStops() {
+      if (state.layers.length <= 1) return [{ pct: 0, label: state.layers[0]?.year || '1' }];
+      return state.layers.map((l, i) => ({
+        pct: (i / (state.layers.length - 1)) * 100,
+        label: l.year ? String(l.year) : ('L' + (i + 1)),
+      }));
+    }
+
+    function snap(pct) {
+      for (const s of getStops()) {
+        if (Math.abs(pct - s.pct) <= 3.5) return s.pct;
+      }
+      return pct;
+    }
+
+    function renderStops() {
+      stopsEl.innerHTML = '';
+      const cur = state.opacity * 100;
+      getStops().forEach((s) => {
+        const d = document.createElement('div');
+        d.className = 'stop' + (Math.abs(cur - s.pct) < 1 ? ' active' : '');
+        d.style.left = s.pct + '%';
+        d.textContent = s.label;
+        d.onclick = () => {
+          state.opacity = s.pct / 100;
+          sync();
+          render();
+        };
+        stopsEl.appendChild(d);
+      });
+    }
+
+    function updateLoadStatus() {
+      const total = state.layers.length;
+      if (!total) {
+        loadStatusEl.textContent = 'No layers';
+        loadStatusEl.style.display = 'block';
+        return;
+      }
+      const done = state.loadedCount + state.failedCount;
+      if (done >= total && state.failedCount === 0) {
+        loadStatusEl.style.display = 'none';
+        return;
+      }
+      if (state.failedCount > 0) {
+        loadStatusEl.textContent = 'Loaded ' + state.loadedCount + '/' + total + ' • Failed ' + state.failedCount;
+      } else {
+        loadStatusEl.textContent = 'Loading ' + state.loadedCount + '/' + total + '…';
+      }
+      loadStatusEl.style.display = 'block';
+    }
+
+    function sync() {
+      const p = Math.round(state.opacity * 100);
+      slider.value = state.opacity * 100;
+      pctVal.textContent = p + '%';
+      zoomVal.textContent = Math.round(state.view.zoom * 100) + '%';
+      fadeBtn.classList.toggle('active', state.mode === 'fade');
+      swipeBtn.classList.toggle('active', state.mode === 'swipe');
+      playBtn.textContent = state.playing ? '⏸' : '▶';
+      swipeDivider.style.display = state.mode === 'swipe' ? 'block' : 'none';
+      swipeDivider.style.left = (state.swipePos * 100) + '%';
+      renderStops();
+      updateLoadStatus();
+    }
+
+    function drawLayer(l, vw, vh, alpha, blend) {
+      if (!l || !l.img || alpha <= 0.001) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.globalCompositeOperation = blend;
+      ctx.translate(vw / 2 + state.view.x, vh / 2 + state.view.y);
+      ctx.scale(state.view.zoom, state.view.zoom);
+      ctx.translate(l.x || 0, l.y || 0);
+      ctx.rotate(((l.rotation || 0) * Math.PI) / 180);
+      ctx.scale(l.scale || 1, l.scale || 1);
+      ctx.drawImage(l.img, -(l.width || l.img.naturalWidth) / 2, -(l.height || l.img.naturalHeight) / 2);
+      ctx.restore();
+    }
+
+    function render() {
+      const r = viewport.getBoundingClientRect();
+      const vw = r.width;
+      const vh = r.height;
+      ctx.clearRect(0, 0, vw, vh);
+      if (state.layers.length === 0) return;
+
+      if (state.mode === 'swipe') {
+        const first = findLoadedAtOrAfter(0);
+        const last = findLoadedAtOrBefore(state.layers.length - 1);
+        if (first === -1) return;
+        drawLayer(state.layers[first], vw, vh, 1, 'source-over');
+        if (last !== -1 && last !== first) {
+          const sx = state.swipePos * vw;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(sx, 0, vw - sx, vh);
+          ctx.clip();
+          drawLayer(state.layers[last], vw, vh, 1, state.blendMode);
+          ctx.restore();
+        }
+        return;
+      }
+
+      const scaled = clamp(state.opacity, 0, 1) * Math.max(0, state.layers.length - 1);
+      const a = Math.floor(scaled);
+      const b = Math.min(state.layers.length - 1, a + 1);
+      const f = scaled - a;
+
+      const base = findLoadedAtOrBefore(a);
+      if (base === -1) {
+        const firstLoaded = findLoadedAtOrAfter(0);
+        if (firstLoaded === -1) return;
+        drawLayer(state.layers[firstLoaded], vw, vh, 1, 'source-over');
+        return;
+      }
+
+      drawLayer(state.layers[base], vw, vh, 1, 'source-over');
+
+      if (f > 0) {
+        const top = findLoadedAtOrAfter(b);
+        if (top !== -1 && top !== base) {
+          drawLayer(state.layers[top], vw, vh, f, state.blendMode);
+        }
+      }
+    }
+
+    function resize() {
+      const r = viewport.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(r.width * dpr));
+      canvas.height = Math.max(1, Math.floor(r.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function loadLayer(index) {
+      const layer = state.layers[index];
+      if (!layer || layer.img || layer.loading) return;
+      layer.loading = true;
+
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        layer.img = img;
+        layer.width = img.naturalWidth || layer.width;
+        layer.height = img.naturalHeight || layer.height;
+        layer.loading = false;
+        state.loadedCount += 1;
+        sync();
+        render();
+      };
+      img.onerror = () => {
+        layer.loading = false;
+        layer.failed = true;
+        state.failedCount += 1;
+        console.error('Failed to load layer image:', layer.file);
+        sync();
+        render();
+      };
+
+      const fileName = String(layer.file || '').trim();
+      if (!fileName) {
+        img.onerror();
+        return;
+      }
+      img.src = new URL(fileName, new URL(LAYERS_URL_BASE, window.location.href)).href;
+    }
+
+    function applyProject(project) {
+      state.mode = normalizeMode(project.compareMode);
+      state.opacity = typeof project.opacity === 'number' ? clamp(project.opacity, 0, 1) : 0;
+      state.swipePos = typeof project.swipePos === 'number' ? clamp(project.swipePos, 0.02, 0.98) : 0.5;
+      state.blendMode = project.blendMode || 'source-over';
+      if (project.view && typeof project.view === 'object') {
+        state.view = {
+          x: Number(project.view.x) || 0,
+          y: Number(project.view.y) || 0,
+          zoom: clamp(Number(project.view.zoom) || 1, 0.1, 10),
+        };
+      }
+
+      state.layers = Array.isArray(project.layers) ? project.layers.map((l) => Object.assign({}, l, { img: null, loading: false, failed: false })) : [];
+      state.loadedCount = 0;
+      state.failedCount = 0;
+    }
+
+    function loadProjectViaScript() {
+      return new Promise((resolve, reject) => {
+        if (window[PROJECT_GLOBAL] && typeof window[PROJECT_GLOBAL] === 'object') {
+          resolve(window[PROJECT_GLOBAL]);
+          return;
+        }
+
+        const script = document.createElement('script');
+        script.src = PROJECT_SCRIPT_URL;
+        script.async = true;
+        script.onload = () => {
+          script.remove();
+          const project = window[PROJECT_GLOBAL];
+          if (!project || typeof project !== 'object') {
+            reject(new Error('project.js loaded but project object is missing'));
+            return;
+          }
+          resolve(project);
+        };
+        script.onerror = () => {
+          script.remove();
+          reject(new Error('Failed to load project.js'));
+        };
+        document.head.appendChild(script);
+      });
+    }
+
+    async function loadProject() {
+      try {
+        const res = await fetch(PROJECT_URL, { cache: 'no-cache' });
+        if (!res.ok) {
+          throw new Error('Failed to load project.json (' + res.status + ')');
+        }
+        return await res.json();
+      } catch (fetchError) {
+        console.warn('project.json fetch failed, trying JS fallback', fetchError);
+        return await loadProjectViaScript();
+      }
+    }
+
+    async function init() {
+      try {
+        const project = await loadProject();
+        applyProject(project);
+        sync();
+        resize();
+        for (let i = 0; i < state.layers.length; i++) {
+          loadLayer(i);
+        }
+      } catch (error) {
+        loadStatusEl.style.display = 'block';
+        loadStatusEl.textContent = 'Failed to load project';
+        console.error(error);
+      }
+    }
+
+    slider.addEventListener('input', (e) => {
+      state.opacity = snap(Number(e.target.value)) / 100;
+      sync();
+      render();
+    });
+    fadeBtn.onclick = () => { state.mode = 'fade'; sync(); render(); };
+    swipeBtn.onclick = () => { state.mode = 'swipe'; sync(); render(); };
+    resetBtn.onclick = () => { state.view = { x: 0, y: 0, zoom: 1 }; sync(); render(); };
+
+    let raf = null;
+    let last = 0;
+    let dir = 1;
+    playBtn.onclick = () => {
+      state.playing = !state.playing;
+      sync();
+      if (state.playing) {
+        last = performance.now();
+        const step = (now) => {
+          if (!state.playing) return;
+          const dt = (now - last) / 1000;
+          last = now;
+          state.opacity += dt * 0.12 * dir;
+          if (state.opacity >= 1) { state.opacity = 1; dir = -1; }
+          if (state.opacity <= 0) { state.opacity = 0; dir = 1; }
+          sync();
+          render();
+          raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+      } else if (raf) {
+        cancelAnimationFrame(raf);
+      }
+    };
+
+    let pan = false;
+    let start = { x: 0, y: 0 };
+    canvas.addEventListener('pointerdown', (e) => {
+      pan = true;
+      start = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pan) return;
+      state.view.x += e.clientX - start.x;
+      state.view.y += e.clientY - start.y;
+      start = { x: e.clientX, y: e.clientY };
+      render();
+    });
+    canvas.addEventListener('pointerup', () => { pan = false; });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.view.zoom = clamp(state.view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.1, 10);
+      sync();
+      render();
+    }, { passive: false });
+
+    let dragSwipe = false;
+    swipeDivider.addEventListener('pointerdown', (e) => {
+      dragSwipe = true;
+      swipeDivider.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragSwipe) return;
+      const r = viewport.getBoundingClientRect();
+      state.swipePos = clamp((e.clientX - r.left) / r.width, 0.02, 0.98);
+      sync();
+      render();
+    });
+    window.addEventListener('pointerup', () => { dragSwipe = false; });
+    window.addEventListener('resize', resize);
+
+    init();
+  </script>
+</body>
+</html>

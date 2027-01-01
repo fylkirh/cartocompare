@@ -386,7 +386,7 @@
      *  - id:          unique short name
      *  - title:       displayed on the tab & viewer toolbar
      *  - years:       e.g. "1895 – 2026"
-     *  - url:         URL to the exported CartoCompare viewer HTML
+     *  - url:         URL to the shared viewer (viewer.html?project=...&projectScript=...&layers=...)
      *  - description: short historical context shown below the map
      */
     const MAPS = [
@@ -394,7 +394,7 @@
         id: 'wierzchuca-nagorna',
         title: 'Wierzchuca Nagórna',
         years: '1883 – 2026',
-        url: 'maps/wierzchuca.html', // <-- Paste your exported viewer URL here
+        url: 'viewer.html?project=maps/wierzchuca/project.json&projectScript=maps/wierzchuca/project.js&layers=maps/wierzchuca/layers/', // <-- Paste your exported viewer URL here
         description: 'Mapa półwiorstowa z 1883 roku przerysowana do mapy sztabowej sprzed drugiej wojny światowej (Mapster). Zdjęcia lotnicze z lat 1957, 1973, 1998 (GUGiK). Zdjęcie lotnicze z roku 2026 (Google Maps).'
       },
       {
