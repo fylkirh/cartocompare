@@ -13,6 +13,7 @@
       --muted: #8b9bb0;
       --accent: #38bdf8;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --timeline-thumb-size: 14px;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -70,8 +71,20 @@
       padding: 8px 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
     }
     .track-wrap { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; }
-    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0; }
-    .stops { position: relative; width: 100%; height: 18px; margin-top: 2px; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 0;
+      padding: 0;
+    }
+    .stops {
+      position: relative;
+      width: calc(100% - var(--timeline-thumb-size));
+      margin-left: calc(var(--timeline-thumb-size) / 2);
+      height: 18px;
+      margin-top: 2px;
+    }
     .stop {
       position: absolute; top: 0; transform: translateX(-50%);
       display: flex; flex-direction: column; align-items: center;
@@ -448,21 +461,110 @@
       }
     };
 
+    const activePointers = new Map();
     let pan = false;
     let start = { x: 0, y: 0 };
+    let pinchStartDistance = 0;
+    let pinchStartZoom = 1;
+    let pinchLastCenter = null;
+
+    function getDistance(a, b) {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.hypot(dx, dy);
+    }
+
+    function getCenter(a, b) {
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    function resetTouchState() {
+      pinchStartDistance = 0;
+      pinchStartZoom = state.view.zoom;
+      pinchLastCenter = null;
+    }
+
     canvas.addEventListener('pointerdown', (e) => {
-      pan = true;
-      start = { x: e.clientX, y: e.clientY };
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
+
+      if (e.pointerType === 'touch') {
+        if (activePointers.size === 1) {
+          pan = true;
+          start = { x: e.clientX, y: e.clientY };
+        } else if (activePointers.size >= 2) {
+          pan = false;
+          const pts = Array.from(activePointers.values());
+          pinchStartDistance = getDistance(pts[0], pts[1]);
+          pinchStartZoom = state.view.zoom;
+          pinchLastCenter = getCenter(pts[0], pts[1]);
+        }
+      } else {
+        pan = true;
+        start = { x: e.clientX, y: e.clientY };
+      }
     });
+
     canvas.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (e.pointerType === 'touch') {
+        const pts = Array.from(activePointers.values());
+        if (pts.length >= 2) {
+          const dist = getDistance(pts[0], pts[1]);
+          const center = getCenter(pts[0], pts[1]);
+          if (pinchStartDistance > 0) {
+            const scale = dist / pinchStartDistance;
+            state.view.zoom = clamp(pinchStartZoom * scale, 0.1, 10);
+          }
+          if (pinchLastCenter) {
+            state.view.x += center.x - pinchLastCenter.x;
+            state.view.y += center.y - pinchLastCenter.y;
+          }
+          pinchLastCenter = center;
+          sync();
+          render();
+          return;
+        }
+
+        if (pts.length === 1 && pan) {
+          state.view.x += e.clientX - start.x;
+          state.view.y += e.clientY - start.y;
+          start = { x: e.clientX, y: e.clientY };
+          render();
+        }
+        return;
+      }
+
       if (!pan) return;
       state.view.x += e.clientX - start.x;
       state.view.y += e.clientY - start.y;
       start = { x: e.clientX, y: e.clientY };
       render();
     });
-    canvas.addEventListener('pointerup', () => { pan = false; });
+
+    function onPointerEnd(e) {
+      activePointers.delete(e.pointerId);
+      if (e.pointerType === 'touch') {
+        const pts = Array.from(activePointers.values());
+        if (pts.length === 1) {
+          pan = true;
+          start = { x: pts[0].x, y: pts[0].y };
+          resetTouchState();
+          return;
+        }
+        if (pts.length === 0) {
+          pan = false;
+          resetTouchState();
+        }
+        return;
+      }
+      pan = false;
+    }
+
+    canvas.addEventListener('pointerup', onPointerEnd);
+    canvas.addEventListener('pointercancel', onPointerEnd);
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       state.view.zoom = clamp(state.view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.1, 10);
